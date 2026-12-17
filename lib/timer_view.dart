@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'model.dart';
 
@@ -46,7 +49,7 @@ ThemeData appTheme() {
   );
 }
 
-typedef Command = void Function(String name, [String? argument]);
+typedef Command = FutureOr<void> Function(String name, [String? argument]);
 
 class TimerView extends StatelessWidget {
   const TimerView({
@@ -60,6 +63,8 @@ class TimerView extends StatelessWidget {
   final Command command;
   final VoidCallback settings;
   final ValueChanged<bool>? resize;
+
+  bool get _canSwitch => !state.running && state.settings.sessions.length > 1;
 
   Color get accent =>
       state.overtime ? accents.first : accents[state.part % accents.length];
@@ -75,8 +80,9 @@ class TimerView extends StatelessWidget {
           autofocus: true,
           child: LayoutBuilder(
             builder: (_, size) {
-              if (resize == null)
+              if (resize == null) {
                 return SafeArea(child: Center(child: _mobile()));
+              }
               if (size.maxHeight < 160) return _compact();
               return Center(
                 child: FittedBox(
@@ -111,7 +117,7 @@ class TimerView extends StatelessWidget {
         return Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: _dial())),
+            Flexible(child: _dial()),
             Flexible(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -133,43 +139,45 @@ class TimerView extends StatelessWidget {
           ],
         );
       }
+      // Let the dial travel to the edges even when the controls are narrower.
+      const controls = BoxConstraints(maxWidth: 480);
       return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 800),
+        constraints: const BoxConstraints(maxHeight: 800),
         child: Column(
           children: [
-            _header(),
-            Expanded(
-              child: Center(
-                child: FittedBox(fit: BoxFit.scaleDown, child: _dial()),
-              ),
-            ),
+            ConstrainedBox(constraints: controls, child: _header()),
+            Expanded(child: Center(child: _dial())),
             const SizedBox(height: 16),
             FittedBox(fit: BoxFit.scaleDown, child: _buttons()),
             const SizedBox(height: 32),
-            _footer(),
+            ConstrainedBox(constraints: controls, child: _footer()),
           ],
         ),
       );
     },
   );
 
-  void _switch(int direction) {
-    final settings = state.settings;
-    final next = (settings.index + direction) % settings.sessions.length;
-    command('select', settings.sessions[next].id);
-  }
+  FutureOr<void> _select(String id) => command('select', id);
+
+  Widget _sessionClock(Widget Function(Session) clock) =>
+      _canSwitch
+          ? _SessionSwipe(
+            settings: state.settings,
+            onSelect: _select,
+            clock: clock,
+          )
+          : clock(state.session);
 
   Widget _header() {
-    final canSwitch = state.settings.sessions.length > 1 && !state.running;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 14, 10),
       child: Row(
         children: [
-          if (canSwitch)
+          if (_canSwitch)
             IconButton(
               tooltip: 'Previous session',
               icon: const Icon(Icons.chevron_left),
-              onPressed: () => _switch(-1),
+              onPressed: () => _select(state.settings.relative(-1).id),
             )
           else ...[
             Icon(Icons.timer_outlined, color: accent, size: 24),
@@ -183,11 +191,11 @@ class TimerView extends StatelessWidget {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
             ),
           ),
-          if (canSwitch)
+          if (_canSwitch)
             IconButton(
               tooltip: 'Next session',
               icon: const Icon(Icons.chevron_right),
-              onPressed: () => _switch(1),
+              onPressed: () => _select(state.settings.relative(1).id),
             ),
           if (resize != null)
             IconButton(
@@ -205,17 +213,33 @@ class TimerView extends StatelessWidget {
     );
   }
 
-  Widget _dial() {
+  Widget _dial() => SizedBox(
+    width: double.infinity,
+    height: 296,
+    child: _sessionClock(
+      (session) => Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: _face(session),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _face(Session session) {
     final label =
         state.paused
             ? 'Paused'
             : state.overtime
             ? 'Overtime'
-            : 'Part ${state.part + 1} of ${state.session.parts.length}';
+            : 'Part ${state.part + 1} of ${session.parts.length}';
     return CustomPaint(
       painter: DialPainter(
         accent,
-        (state.remaining / state.length).clamp(0, 1),
+        state.running ? (state.remaining / state.length).clamp(0, 1) : 1,
         state.overtime,
       ),
       child: SizedBox.square(
@@ -226,7 +250,7 @@ class TimerView extends StatelessWidget {
             SizedBox(
               width: 170,
               child: Text(
-                state.name.toUpperCase(),
+                session.partName(state.part).toUpperCase(),
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -242,7 +266,10 @@ class TimerView extends StatelessWidget {
             SizedBox(
               width: 212,
               height: 85,
-              child: FittedBox(fit: BoxFit.scaleDown, child: _clock(73)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _clock(session, 73),
+              ),
             ),
             const SizedBox(height: 9),
             Text(
@@ -259,8 +286,12 @@ class TimerView extends StatelessWidget {
     );
   }
 
-  Widget _clock(double size) => Text(
-    timeText(state.remaining),
+  Widget _clock(Session session, double size) => Text(
+    timeText(
+      session.id == state.session.id
+          ? state.remaining
+          : session.parts.first.minutes * 60,
+    ),
     maxLines: 1,
     style: TextStyle(
       fontSize: size,
@@ -400,24 +431,32 @@ class TimerView extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                state.paused ? 'Paused' : state.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: accent,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
-                ),
+          child: _sessionClock(
+            (session) => Align(
+              alignment: Alignment.centerLeft,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    state.paused ? 'Paused' : session.partName(state.part),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: _clock(session, 29),
+                    ),
+                  ),
+                ],
               ),
-              Flexible(
-                child: FittedBox(fit: BoxFit.scaleDown, child: _clock(29)),
-              ),
-            ],
+            ),
           ),
         ),
         if (state.running)
@@ -455,6 +494,123 @@ class TimerView extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _SessionSwipe extends StatefulWidget {
+  const _SessionSwipe({
+    required this.settings,
+    required this.onSelect,
+    required this.clock,
+  });
+
+  final Settings settings;
+  final FutureOr<void> Function(String) onSelect;
+  final Widget Function(Session) clock;
+
+  @override
+  State<_SessionSwipe> createState() => _SessionSwipeState();
+}
+
+class _SessionSwipeState extends State<_SessionSwipe>
+    with SingleTickerProviderStateMixin {
+  static const _swipeDistance = 48.0;
+  late final _slide = AnimationController(
+    vsync: this,
+    lowerBound: -1,
+    upperBound: 1,
+    value: 0,
+  );
+  PointerDownEvent? _start;
+  // Keep both faces anchored to the original session while Rust saves the new one.
+  Settings? _origin;
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    super.dispose();
+  }
+
+  void _begin(PointerDownEvent event) {
+    if (_start != null) {
+      _settle(0);
+    } else if (_origin == null && event.buttons == kPrimaryButton) {
+      setState(() {
+        _start = event;
+        _origin = widget.settings;
+      });
+    }
+  }
+
+  void _drag(PointerEvent event) {
+    final start = _start;
+    if (start == null || event.pointer != start.pointer) return;
+    final delta = event.localPosition - start.localPosition;
+    final dx = delta.dx.abs() > delta.dy.abs() ? delta.dx : 0.0;
+    _slide.value = dx / context.size!.width;
+    if (event is PointerUpEvent) {
+      _settle(dx.abs() >= _swipeDistance ? dx.sign.toInt() : 0);
+    }
+  }
+
+  Future<void> _settle(int side) async {
+    if (_start == null) return;
+    setState(() => _start = null);
+    final animation = _slide.animateTo(
+      side.toDouble(),
+      duration: Duration(milliseconds: side == 0 ? 160 : 240),
+      curve: Curves.easeOutCubic,
+    );
+    if (side != 0) await widget.onSelect(_origin!.relative(-side).id);
+    await animation;
+    if (!mounted) return;
+    setState(() {
+      _origin = null;
+      _slide.value = 0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = _origin ?? widget.settings;
+    return MouseRegion(
+      cursor:
+          _start == null
+              ? SystemMouseCursors.grab
+              : SystemMouseCursors.grabbing,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: _begin,
+        onPointerMove: _drag,
+        onPointerUp: _drag,
+        onPointerCancel: (_) => _settle(0),
+        child: ClipRect(
+          child: AnimatedBuilder(
+            animation: _slide,
+            builder: (_, current) {
+              final x = _slide.value;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  FractionalTranslation(
+                    translation: Offset(x, 0),
+                    child: current,
+                  ),
+                  if (x != 0)
+                    FractionalTranslation(
+                      translation: Offset(x - x.sign, 0),
+                      child: ExcludeSemantics(
+                        child: widget.clock(settings.relative(-x.sign.toInt())),
+                      ),
+                    ),
+                ],
+              );
+            },
+            child: widget.clock(settings.active),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class DialPainter extends CustomPainter {

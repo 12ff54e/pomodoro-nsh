@@ -31,6 +31,9 @@ class Session {
   String name;
   final List<Part> parts;
 
+  String partName(int index) =>
+      parts[index].name.isEmpty ? 'Part ${index + 1}' : parts[index].name;
+
   Session.fromMap(Map data)
     : id = data['id'],
       name = data['name'],
@@ -51,6 +54,7 @@ class Settings {
 
   int get index => sessions.indexWhere((s) => s.id == activeId);
   Session get active => sessions[index];
+  Session relative(int offset) => sessions[(index + offset) % sessions.length];
 
   String encode() => const JsonEncoder.withIndent('  ').convert({
     'activeSessionId': activeId,
@@ -81,8 +85,7 @@ class Snapshot {
   bool get overtime => running && remaining <= 0;
   bool get hasNext => part + 1 < session.parts.length;
   String get name => partName(part);
-  String partName(int i) =>
-      session.parts[i].name.isEmpty ? 'Part ${i + 1}' : session.parts[i].name;
+  String partName(int i) => session.partName(i);
   String get toggle => running ? 'stop' : 'start';
   String get pause => paused ? 'resume' : 'pause';
 }
