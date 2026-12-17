@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'model.dart';
 
 const background = Color(0xff151621);
@@ -68,36 +67,16 @@ class TimerView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: LayoutBuilder(
-        builder: (_, size) {
-          if (size.maxHeight < 160) return _compact();
-          return CallbackShortcuts(
-            bindings: {
-              if (state.running) ...{
-                const SingleActivator(
-                      LogicalKeyboardKey.space,
-                      includeRepeats: false,
-                    ):
-                    () => command('next'),
-                const SingleActivator(
-                      LogicalKeyboardKey.enter,
-                      includeRepeats: false,
-                    ):
-                    () => command('next'),
-              } else if (state.settings.sessions.length > 1) ...{
-                const SingleActivator(LogicalKeyboardKey.arrowLeft):
-                    () => _switch(-1),
-                const SingleActivator(LogicalKeyboardKey.keyH):
-                    () => _switch(-1),
-                const SingleActivator(LogicalKeyboardKey.arrowRight):
-                    () => _switch(1),
-                const SingleActivator(LogicalKeyboardKey.keyL):
-                    () => _switch(1),
-              },
-            },
-            child: Focus(
-              autofocus: true,
-              child: Center(
+      // Arrow keys must not arm a button for the next Space or Enter.
+      // Tab still lets keyboard users deliberately focus a control.
+      body: Actions(
+        actions: {DirectionalFocusIntent: DoNothingAction()},
+        child: Focus(
+          autofocus: true,
+          child: LayoutBuilder(
+            builder: (_, size) {
+              if (size.maxHeight < 160) return _compact();
+              return Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: SizedBox(
@@ -116,10 +95,10 @@ class TimerView extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-            ),
-          );
-        },
+              );
+            },
+          ),
+        ),
       ),
     );
   }

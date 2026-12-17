@@ -46,12 +46,14 @@ impl Session {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub struct Shortcuts {
-    #[serde(alias = "start")]
+    // Defaults for a fresh install must not fill in omitted shortcut entries.
+    #[serde(default, alias = "start")]
     pub toggle: String,
+    #[serde(default)]
     pub pause: String,
-    #[serde(alias = "next_part", alias = "continue")]
+    #[serde(default, alias = "next_part", alias = "continue")]
     pub next_part: String,
 }
 

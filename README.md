@@ -27,12 +27,12 @@ the timer to the first part.
   current session’s daily total. Paused seconds never count.
 - Session edits take effect on the next run. The clipboard buttons import
   and export settings. Review imported settings and choose Save to apply.
-- In the full window, press Space or Enter during a run to advance. When
-  stopped, press the left and right arrows or H and L to switch sessions.
-- By default Ctrl+Shift+S starts or stops and Ctrl+Shift+C advances.
-  You can assign Pause / Resume under Shortcuts. Clear a binding to disable
-  it. Settings temporarily releases global shortcuts. A combination already
-  in use by another app may be unavailable.
+- Both windows use only the shortcuts shown in **Settings → Shortcuts**.
+  Ctrl+Shift+S starts or stops and Ctrl+Shift+C advances by default.
+  Pause / Resume starts unassigned. Clear a binding and save to disable it.
+  Opening Settings temporarily releases the global shortcuts.
+- If you import a `shortcuts` object, omitted actions stay unassigned.
+  Importing sessions alone keeps your existing shortcuts.
 
 ## Keep your data
 

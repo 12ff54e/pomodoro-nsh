@@ -76,8 +76,14 @@ String? validateShortcuts(Map<String, String> shortcuts) {
 
 class GlobalKeys {
   final _active = <ns.HotKey>[];
+  int _generation = 0;
 
-  Future<void> release() async {
+  Future<void> release() {
+    _generation++;
+    return _disposeActive();
+  }
+
+  Future<void> _disposeActive() async {
     final keys = _active.toList();
     _active.clear();
     for (final key in keys) {
@@ -89,16 +95,24 @@ class GlobalKeys {
     Map<String, String> bindings,
     void Function(String) handle,
   ) async {
-    await release();
-    for (final item in bindings.entries) {
-      final key = parseShortcut(item.value);
+    final generation = ++_generation;
+    await _disposeActive();
+    for (final action in shortcutLabels.keys) {
+      if (generation != _generation) return;
+      final key = parseShortcut(bindings[action] ?? '');
       if (key == null) continue;
-      _active.add(
-        await ns.HotKey.create(
-          accelerator: key,
-          callback: () => handle(item.key),
-        ),
+      final hotkey = await ns.HotKey.create(
+        accelerator: key,
+        callback: () {
+          // NativeShell can deliver a queued event after disposal.
+          if (generation == _generation) handle(action);
+        },
       );
+      if (generation != _generation) {
+        await hotkey.dispose();
+        return;
+      }
+      _active.add(hotkey);
     }
   }
 }

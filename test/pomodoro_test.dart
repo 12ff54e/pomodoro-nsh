@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nativeshell/src/keyboard_map_internal.dart'
+    show KeyboardMapManager;
 import 'package:pomodoro/main.dart';
 import 'package:pomodoro/model.dart';
 import 'package:pomodoro/settings.dart';
@@ -88,6 +90,59 @@ void main() {
     );
   });
 
+  testWidgets('only current settings can trigger native shortcut actions', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const keyboard = MethodChannel('nativeshell/keyboard-map-manager');
+    const hotkeys = MethodChannel('nativeshell/hot-key-manager');
+    messenger.setMockMethodCallHandler(
+      keyboard,
+      (_) async => {
+        'keys': [
+          {'physical': PhysicalKeyboardKey.keyP.usbHidUsage, 'platform': 25},
+          {'physical': PhysicalKeyboardKey.keyQ.usbHidUsage, 'platform': 16},
+        ],
+      },
+    );
+    await KeyboardMapManager.instance.init();
+    final registered = <int>[];
+    final released = <int>[];
+    messenger.setMockMethodCallHandler(hotkeys, (call) async {
+      if (call.method == 'HotKey.create') {
+        registered.add(call.arguments['platformKey']);
+        return registered.length;
+      }
+      if (call.method == 'HotKey.destroy')
+        released.add(call.arguments['handle']);
+      return null;
+    });
+    Future<void> press(int handle) async {
+      final event = MethodCall('HotKey.onPressed', {'handle': handle});
+      await messenger.handlePlatformMessage(
+        hotkeys.name,
+        hotkeys.codec.encodeMethodCall(event),
+        null,
+      );
+    }
+
+    final keys = GlobalKeys();
+    final actions = <String>[];
+    await keys.bind({'pause': 'Alt+KeyP', 'nextPart': ''}, actions.add);
+    await press(1);
+    expect(actions, ['pause']);
+    await keys.bind({'pause': 'Alt+KeyQ'}, actions.add);
+    await press(1); // A late event from the old registration.
+    expect(actions, ['pause']);
+    await press(2);
+    expect(actions, ['pause', 'pause']);
+    await keys.bind({'pause': ''}, actions.add);
+    await press(2);
+    expect(registered, [25, 16]);
+    expect(released, [1, 2]);
+    expect(actions, ['pause', 'pause']);
+  });
+
   testWidgets('idle controls switch by ID, open settings, dock and start', (
     tester,
   ) async {
@@ -113,19 +168,43 @@ void main() {
     ]);
   });
 
-  testWidgets('session and part keyboard commands stay out of the dock', (
+  testWidgets('unassigned keys do not switch sessions or advance parts', (
+    tester,
+  ) async {
+    final actions = <String>[];
+    for (final size in [normalSize, dockSize]) {
+      for (final state in [
+        sample(),
+        sample(running: true),
+        sample(running: true, paused: true),
+        sample(running: true, remaining: -1),
+      ]) {
+        state.settings.shortcuts.updateAll((_, _) => '');
+        await display(tester, view(state, actions), size: size);
+        for (final key in [
+          LogicalKeyboardKey.arrowLeft,
+          LogicalKeyboardKey.arrowRight,
+          LogicalKeyboardKey.keyH,
+          LogicalKeyboardKey.keyL,
+          LogicalKeyboardKey.space,
+          LogicalKeyboardKey.enter,
+        ]) {
+          await tester.sendKeyEvent(key);
+          expect(actions, isEmpty, reason: '$key in $size');
+        }
+      }
+    }
+  });
+
+  testWidgets('Tab still lets a user focus and activate a button', (
     tester,
   ) async {
     final actions = <String>[];
     await display(tester, view(sample(), actions));
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
-    await display(tester, view(sample(running: true), actions));
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await display(tester, view(sample(running: true), actions), size: dockSize);
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    expect(actions, ['select:other', 'select:other', 'next', 'next']);
+    expect(actions, ['select:other']);
   });
 
   testWidgets('running phase and last part have different actions', (

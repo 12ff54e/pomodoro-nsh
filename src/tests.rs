@@ -141,6 +141,25 @@ fn old_ids_and_shortcuts_round_trip() {
 }
 
 #[test]
+fn explicit_shortcuts_do_not_inherit_defaults() {
+    let dir = Temp::new();
+    let mut timer = dir.timer();
+    timer
+        .configure(r#"{"workMinutes":25,"shortcuts":{"pause":"Alt+KeyP"}}"#)
+        .unwrap();
+    let keys = dir.timer().settings.shortcuts;
+    assert_eq!(keys.pause, "Alt+KeyP");
+    assert!(keys.toggle.is_empty());
+    assert!(keys.next_part.is_empty());
+
+    timer
+        .configure(r#"{"workMinutes":25,"shortcuts":{}}"#)
+        .unwrap();
+    let cleared = dir.timer().settings.shortcuts;
+    assert!(cleared.toggle.is_empty() && cleared.pause.is_empty() && cleared.next_part.is_empty());
+}
+
+#[test]
 fn invalid_input_never_replaces_the_saved_file() {
     let dir = Temp::new();
     let mut t = dir.timer();
