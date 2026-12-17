@@ -1,0 +1,12 @@
+/.tools/
+/.dart_tool/
+/.flutter-plugins*
+/.packages
+/build/
+/target/
+/dist/
+/.idea/
+*.iml
+pomodoro.json
+pomodoro_record.json
+*.tmp

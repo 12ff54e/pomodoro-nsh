@@ -1,0 +1,20 @@
+name: pomodoro
+description: A NativeShell desktop timer for custom work and break sessions.
+publish_to: none
+version: 0.9.0+1
+
+environment:
+  sdk: ">=3.7.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  nativeshell:
+    git:
+      url: https://github.com/nativeshell/nativeshell.git
+      ref: cd1d9c9aa590cfcc72d8c6068d0f6c63a4f68e6e
+      path: nativeshell_dart
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
