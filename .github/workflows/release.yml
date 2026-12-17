@@ -28,7 +28,7 @@ jobs:
           channel: stable
       - name: Prepare Android and Rust tools
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
           rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy
           rustup override set "$RUST_VERSION"
           rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
