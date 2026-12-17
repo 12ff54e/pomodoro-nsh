@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +69,50 @@ Widget view(Snapshot snapshot, List<String> actions) => TimerView(
 );
 
 void main() {
+  testWidgets('phone controls and settings work without desktop shortcuts', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final methods = <String>[];
+    final settings = sample().settings;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      methods.add(call.method);
+      if (call.method == 'save') expect(call.arguments, settings.encode());
+      return {
+        'settings': jsonDecode(settings.encode()),
+        'part': 0,
+        'length': 1500,
+        'remaining': 1500,
+        'running': call.method != 'state',
+        'paused': call.method == 'pause',
+        'today': 0,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await display(tester, const TimerHome(), size: const Size(320, 568));
+    expect(find.byTooltip('Dock to top'), findsNothing);
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(720, 340);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pause'));
+    await tester.pumpAndSettle();
+    expect(find.text('Resume'), findsOneWidget);
+    expect(find.byTooltip('Next part'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shortcuts'), findsNothing);
+    expect(find.text('Session name'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(methods, ['state', 'start', 'pause', 'save']);
+    expect(find.byTooltip('Settings'), findsOneWidget);
+  });
+
   test('formats overtime, long parts and daily totals', () {
     expect(timeText(3), '00:03');
     expect(timeText(-78), '−01:18');

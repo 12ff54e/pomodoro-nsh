@@ -1,0 +1,11 @@
+/.gradle/
+/.kotlin/
+/app/.cxx/
+/local.properties
+/gradlew
+/gradlew.bat
+/gradle/wrapper/gradle-wrapper.jar
+/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+/key.properties
+*.keystore
+*.jks

@@ -37,6 +37,31 @@ fn secs(n: u64) -> Duration {
 }
 
 #[test]
+fn android_suspends_and_catches_up_across_parts() {
+    let dir = Temp::new();
+    let send = |method, now| android::dispatch(dir.0.to_str().unwrap(), method, "", now).unwrap();
+    let start = send("start", 100);
+    assert_eq!(start["cue"], "Start");
+    assert_eq!(start["delayMs"], 1000);
+    let suspended = send("suspend", 4650);
+    assert_eq!(suspended["delayMs"], 450);
+    assert_eq!(dir.stored(), 4);
+
+    // Android may deliver no callbacks until after the work period ends.
+    let resumed = send("state", 1_510_100);
+    assert_eq!(resumed["cue"], "Transition");
+    assert_eq!(resumed["data"]["part"], 1);
+    assert_eq!(resumed["data"]["remaining"], 290);
+    assert_eq!(dir.stored(), 1500);
+    send("pause", 1_510_100);
+    send("suspend", 1_510_200);
+    let paused = send("state", 1_800_100);
+    assert_eq!(paused["data"]["remaining"], 290);
+    assert_eq!(paused["data"]["paused"], true);
+    send("stop", 1_800_100);
+}
+
+#[test]
 fn defaults_and_stable_id() {
     let dir = Temp::new();
     let t = Timer::open(&dir.0, false).unwrap();

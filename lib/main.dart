@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:nativeshell/nativeshell.dart' as ns;
@@ -7,11 +9,18 @@ import 'settings.dart';
 import 'shortcuts.dart';
 import 'timer_view.dart';
 
-const channel = MethodChannel('pomodoro/timer');
+final channel = MethodChannel(
+  'pomodoro/timer',
+  Platform.isAndroid ? const JSONMethodCodec() : const StandardMethodCodec(),
+);
 const normalSize = Size(420, 520);
 const dockSize = Size(360, 72);
 
 void main() {
+  if (Platform.isAndroid) {
+    runApp(_app(const TimerHome()));
+    return;
+  }
   ns.disableShaderWarmUp();
   runApp(ns.WindowWidget(onCreateState: (_) => PomodoroWindow()));
 }
@@ -59,29 +68,31 @@ class PomodoroWindow extends ns.WindowState {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'Pomodoro',
-    theme: appTheme(),
-    home: DesktopTimer(position: position),
-  );
+  Widget build(BuildContext context) => _app(TimerHome(position: position));
 }
 
-class DesktopTimer extends StatefulWidget {
-  const DesktopTimer({super.key, required this.position});
-  final Future<void> Function(bool) position;
+Widget _app(Widget home) => MaterialApp(
+  debugShowCheckedModeBanner: false,
+  title: 'Pomodoro',
+  theme: appTheme(),
+  home: home,
+);
+
+class TimerHome extends StatefulWidget {
+  const TimerHome({super.key, this.position});
+  final Future<void> Function(bool)? position;
 
   @override
-  State<DesktopTimer> createState() => _DesktopTimerState();
+  State<TimerHome> createState() => _TimerHomeState();
 }
 
-class _DesktopTimerState extends State<DesktopTimer> {
+class _TimerHomeState extends State<TimerHome> {
   Snapshot? data;
   String? error;
   bool editing = false;
   bool docking = false;
   bool busy = false;
-  final keys = GlobalKeys();
+  late final GlobalKeys? keys = widget.position == null ? null : GlobalKeys();
 
   @override
   void initState() {
@@ -96,7 +107,7 @@ class _DesktopTimerState extends State<DesktopTimer> {
   @override
   void dispose() {
     channel.setMethodCallHandler(null);
-    keys.release();
+    keys?.release();
     super.dispose();
   }
 
@@ -135,7 +146,7 @@ class _DesktopTimerState extends State<DesktopTimer> {
   Future<void> _bind() async {
     final bindings = data!.settings.shortcuts;
     try {
-      await keys.bind(bindings, (action) {
+      await keys?.bind(bindings, (action) {
         if (editing || !mounted) return;
         final state = data!;
         if (action == 'toggle') _send(state.toggle);
@@ -151,13 +162,14 @@ class _DesktopTimerState extends State<DesktopTimer> {
     if (editing || busy) return;
     editing = true;
     try {
-      await keys.release();
+      await keys?.release();
       if (!mounted) return;
       final saved = await Navigator.of(context).push<Map>(
         MaterialPageRoute(
           builder:
               (_) => SettingsPage(
                 initial: data!.settings.copy(),
+                showShortcuts: keys != null,
                 preview:
                     (json) async => Settings.fromMap(
                       (await channel.invokeMethod<Map>('preview', json))!,
@@ -182,7 +194,7 @@ class _DesktopTimerState extends State<DesktopTimer> {
     if (docking) return;
     docking = true;
     try {
-      await widget.position(dock);
+      await widget.position!(dock);
     } catch (e) {
       _error('Could not resize the window. $e');
     } finally {
@@ -201,9 +213,7 @@ class _DesktopTimerState extends State<DesktopTimer> {
             child:
                 error == null
                     ? const CircularProgressIndicator()
-                    : SelectableText(
-                      'Could not open Pomodoro.\n\n$error\n\nCheck the files beside the app and reopen it.',
-                    ),
+                    : SelectableText('Could not open Pomodoro.\n\n$error'),
           ),
         ),
       );
@@ -211,7 +221,7 @@ class _DesktopTimerState extends State<DesktopTimer> {
     return TimerView(
       state: state,
       command: _send,
-      resize: _resize,
+      resize: widget.position == null ? null : _resize,
       settings: _settings,
     );
   }

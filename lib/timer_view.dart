@@ -54,12 +54,12 @@ class TimerView extends StatelessWidget {
     required this.state,
     required this.command,
     required this.settings,
-    required this.resize,
+    this.resize,
   });
   final Snapshot state;
   final Command command;
   final VoidCallback settings;
-  final ValueChanged<bool> resize;
+  final ValueChanged<bool>? resize;
 
   Color get accent =>
       state.overtime ? accents.first : accents[state.part % accents.length];
@@ -75,6 +75,8 @@ class TimerView extends StatelessWidget {
           autofocus: true,
           child: LayoutBuilder(
             builder: (_, size) {
+              if (resize == null)
+                return SafeArea(child: Center(child: _mobile()));
               if (size.maxHeight < 160) return _compact();
               return Center(
                 child: FittedBox(
@@ -102,6 +104,54 @@ class TimerView extends StatelessWidget {
       ),
     );
   }
+
+  Widget _mobile() => LayoutBuilder(
+    builder: (_, size) {
+      if (size.maxWidth >= 600 && size.maxHeight < 520) {
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: _dial())),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: 390,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _header(),
+                      const SizedBox(height: 20),
+                      _buttons(),
+                      const SizedBox(height: 28),
+                      _footer(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      }
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 800),
+        child: Column(
+          children: [
+            _header(),
+            Expanded(
+              child: Center(
+                child: FittedBox(fit: BoxFit.scaleDown, child: _dial()),
+              ),
+            ),
+            const SizedBox(height: 16),
+            FittedBox(fit: BoxFit.scaleDown, child: _buttons()),
+            const SizedBox(height: 32),
+            _footer(),
+          ],
+        ),
+      );
+    },
+  );
 
   void _switch(int direction) {
     final settings = state.settings;
@@ -139,11 +189,12 @@ class TimerView extends StatelessWidget {
               icon: const Icon(Icons.chevron_right),
               onPressed: () => _switch(1),
             ),
-          IconButton(
-            tooltip: 'Dock to top',
-            icon: const Icon(Icons.vertical_align_top_rounded),
-            onPressed: () => resize(true),
-          ),
+          if (resize != null)
+            IconButton(
+              tooltip: 'Dock to top',
+              icon: const Icon(Icons.vertical_align_top_rounded),
+              onPressed: () => resize!(true),
+            ),
           IconButton(
             tooltip: 'Settings',
             icon: const Icon(Icons.settings_outlined),
@@ -399,7 +450,7 @@ class TimerView extends StatelessWidget {
         IconButton(
           tooltip: 'Undock',
           icon: const Icon(Icons.open_in_full_rounded, size: 18),
-          onPressed: () => resize(false),
+          onPressed: () => resize!(false),
         ),
       ],
     ),

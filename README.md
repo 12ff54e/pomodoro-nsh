@@ -1,23 +1,41 @@
 # Pomodoro
 
-A Windows x64 timer built with [NativeShell](https://github.com/nativeshell/nativeshell), Rust and Flutter. This is a separate implementation of [Pomodoro 0.9.0](https://github.com/12ff54e/pomodoro/tree/10b23d6). It keeps the original JSON files and icon.
+A timer for Windows x64 and Android, based on [Pomodoro 0.9.0](https://github.com/12ff54e/pomodoro/tree/10b23d6).
+Both apps share the Rust timer and Flutter interface. Windows uses
+[NativeShell](https://github.com/nativeshell/nativeshell). Android uses
+Flutter’s Android embedding and calls Rust through JNI.
 
 ![Timer during a sample session](docs/timer.png)
 
 ![The same session in dock mode](docs/dock.png)
 
+## Download a build
+
+Each push to `main` starts [Release builds](https://github.com/12ff54e/pomodoro-nsh/actions/workflows/release.yml).
+Open the run and download either file from **Artifacts**.
+
+- `Pomodoro-android.apk` is a universal release APK signed with the runner’s
+  debug key. A different signing key on the next run can prevent an in-place update.
+- `Pomodoro-windows-x64.zip` contains the release executable, Flutter runtime,
+  assets and license. Extract the entire archive before starting the app.
+
 ## Run
 
-Extract the whole ZIP to a writable folder and open `pomodoro.exe`. Keep
+**Windows** — Extract the ZIP to a writable folder and open `pomodoro.exe`. Keep
 `flutter_windows.dll` and `data` beside the executable. The package includes
 the Flutter engine. Users don't need the development tools.
+
+**Android** — Install the APK on Android 6.0 or newer and open Pomodoro.
+If you switch apps or lock the screen, the timer catches up when you return.
+It plays tones only while the app is active. If Android ends the process,
+the current session ends too. Saved settings and daily totals persist.
 
 Start gives you 25 minutes of work and a 5-minute break. The timer stops
 after the last part. Pause freezes the countdown, including overtime.
 Next skips the current part and keeps a paused session paused. Stop resets
 the timer to the first part.
 
-- Use the arrow in the top right to dock a 360 × 72 always-on-top bar.
+- On Windows, use the arrow in the top right to dock a 360 × 72 always-on-top bar.
   Expand restores the full 420 × 520 window.
 - Open Settings to create up to five sessions, each with one to ten parts
   of 1–120 minutes. Use the arrows beside the session name to switch
@@ -27,7 +45,7 @@ the timer to the first part.
   current session’s daily total. Paused seconds never count.
 - Session edits take effect on the next run. The clipboard buttons import
   and export settings. Review imported settings and choose Save to apply.
-- Both windows use only the shortcuts shown in **Settings → Shortcuts**.
+- On Windows, both layouts use only the shortcuts in **Settings → Shortcuts**.
   Ctrl+Shift+S starts or stops and Ctrl+Shift+C advances by default.
   Pause / Resume starts unassigned. Clear a binding and save to disable it.
   Opening Settings temporarily releases the global shortcuts.
@@ -36,7 +54,11 @@ the timer to the first part.
 
 ## Keep your data
 
-To bring your history over, close both apps and copy `pomodoro.json`
+Android stores settings and history in the app’s private files directory.
+Use the clipboard buttons in Settings to transfer sessions between platforms.
+Android preserves shortcut settings but does not register them.
+
+On Windows, close both apps and copy `pomodoro.json`
 and `pomodoro_record.json` together from the old app folder to the new
 one before first launch. Use copies so you retain the originals. The
 timer uses session IDs to match records and saves both files beside
@@ -49,7 +71,7 @@ on pause, skip, stop or normal exit. The release ZIP excludes user data.
 
 ## Build on Windows
 
-Use Flutter 3.29.3 (Dart 3.7.2), stable Rust for x86_64-pc-windows-gnu
+Use Flutter 3.29.3 (Dart 3.7.2), Rust 1.96.1 for x86_64-pc-windows-gnu
 and MSYS2 MinGW-w64 GCC. Enable Windows Developer Mode for NativeShell's
 symbolic links. Put Flutter and MinGW on PATH. The script also detects
 a local SDK in `.tools\flutter` and MinGW in `C:\msys64\mingw64\bin`.
@@ -66,6 +88,28 @@ The script creates `dist\Pomodoro-windows-x64.zip`. For development, with
 the tools on PATH, run `flutter pub get --enforce-lockfile` followed by
 `cargo run --locked`. Cargo builds the Flutter UI and starts the Rust host.
 
+## Build for Android
+
+Use Flutter 3.29.3, Rust 1.96.1, JDK 21 and the Android SDK command-line
+tools. Set `JAVA_HOME` and `ANDROID_HOME` and put the tools on your PATH.
+Run these commands from the repository root.
+
+```sh
+sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+flutter pub get --enforce-lockfile
+flutter build apk --release --no-pub
+```
+
+Gradle builds the Rust library for each selected architecture. The default
+APK at `build/app/outputs/flutter-apk/app-release.apk` supports ARMv7,
+ARM64 and x86-64. To build for one architecture, add a flag such as
+`--target-platform android-arm64`. Use `flutter run` for development.
+
+The application ID is `com.pomodoro.nsh`. Local and CI builds use the
+Android debug key so you can install them for testing. Configure your
+own release signing key before distributing the app through a store.
+
 ## Tests
 
 ```powershell
@@ -77,7 +121,8 @@ cargo clippy --release --locked --all-targets -- -D warnings
 .\build.ps1 -Smoke
 ```
 
-The Rust suite runs without Flutter. The widget tests cover both layouts,
+The Rust suite runs without Flutter and checks Android sleep and resume.
+The widget tests cover the Windows layouts, phone layouts,
 settings, clipboard operations and shortcut capture. The smoke test builds
 `test/smoke.dart` in a separate target directory and runs a hidden native
 window in a fresh folder. It exercises actual platform messages, ticks,
@@ -92,6 +137,8 @@ minutes as seconds and disables sounds.
   loads records and replaces JSON files through temporary files.
 - `src/main.rs` hosts NativeShell and schedules one callback at a time.
   The `pomodoro/timer` method channel carries commands and snapshots.
+- `android/app/` hosts Flutter on Android. `src/android.rs` uses Android’s
+  elapsed time to count device sleep and flushes records when the app pauses.
 - `lib/` contains the Flutter window, dial, settings editor and keyboard bindings.
 
 MIT license. See [LICENSE](LICENSE).

@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "android", test))]
+mod android;
 mod settings;
 mod storage;
 
@@ -10,7 +12,7 @@ use std::{
 };
 use storage::{Record, Store};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub enum Cue {
     Start,
     Pause,
@@ -148,6 +150,32 @@ impl Timer {
         } else {
             self.part += 1;
             self.elapsed = Duration::ZERO;
+        }
+    }
+
+    pub fn command(
+        &mut self,
+        method: &str,
+        argument: Option<&str>,
+        now: Instant,
+    ) -> Result<Option<Cue>, String> {
+        let text = || argument.ok_or("Expected text.");
+        match method {
+            "state" => self.update(now),
+            "start" => self.action(Action::Start, now),
+            "stop" => self.action(Action::Stop, now),
+            "pause" => self.action(Action::Pause, now),
+            "resume" => self.action(Action::Resume, now),
+            "next" => self.action(Action::Next, now),
+            "select" => {
+                self.select(text()?)?;
+                Ok(None)
+            }
+            "save" => {
+                self.configure(text()?)?;
+                self.update(now)
+            }
+            _ => Err("Unknown timer command.".into()),
         }
     }
 

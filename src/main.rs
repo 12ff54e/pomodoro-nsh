@@ -85,29 +85,15 @@ impl MethodCallHandler for Bridge {
 impl Bridge {
     fn dispatch(&mut self, method: &str, args: &Value) -> Result<Value, String> {
         let timer = self.timer.as_mut().map_err(|e| e.clone())?;
-        let text = || match args {
-            Value::String(s) => Ok(s.as_str()),
-            _ => Err("Expected text.".to_owned()),
+        let text = match args {
+            Value::String(s) => Some(s.as_str()),
+            _ => None,
         };
-        let now = Instant::now();
-        let cue = match method {
-            "state" => timer.update(now)?,
-            "start" => timer.action(Action::Start, now)?,
-            "stop" => timer.action(Action::Stop, now)?,
-            "pause" => timer.action(Action::Pause, now)?,
-            "resume" => timer.action(Action::Resume, now)?,
-            "next" => timer.action(Action::Next, now)?,
-            "select" => {
-                timer.select(text()?)?;
-                None
-            }
-            "save" => {
-                timer.configure(text()?)?;
-                timer.update(now)?
-            }
-            "preview" => return to_value(timer.preview(text()?)?).map_err(|e| format!("{e:?}")),
-            _ => return Err("Unknown timer command.".into()),
-        };
+        if method == "preview" {
+            let settings = timer.preview(text.ok_or("Expected text.")?)?;
+            return to_value(settings).map_err(|e| format!("{e:?}"));
+        }
+        let cue = timer.command(method, text, Instant::now())?;
         if let Some(cue) = cue.filter(|_| !self.silent) {
             play(cue);
         }

@@ -11,8 +11,10 @@ class SettingsPage extends StatefulWidget {
     required this.initial,
     required this.preview,
     required this.save,
+    this.showShortcuts = true,
   });
   final Settings initial;
+  final bool showShortcuts;
   final Future<Settings> Function(String) preview;
   final Future<Map> Function(Settings) save;
 
@@ -83,7 +85,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _save() async {
-    final problem = validateShortcuts(draft.shortcuts);
+    final problem =
+        widget.showShortcuts ? validateShortcuts(draft.shortcuts) : null;
     if (problem != null) {
       setState(() => shortcutsTab = true);
       _message(problem);
@@ -145,51 +148,55 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(width: 10),
         ],
       ),
-      body: Focus(
-        autofocus: true,
-        focusNode: capture,
-        onKeyEvent: _key,
-        child: IgnorePointer(
-          ignoring: busy,
-          child: Column(
-            children: [
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Sessions')),
-                  ButtonSegment(value: true, label: Text('Shortcuts')),
-                ],
-                showSelectedIcon: false,
-                selected: {shortcutsTab},
-                onSelectionChanged:
-                    (s) => setState(() {
-                      shortcutsTab = s.first;
-                      recording = null;
-                    }),
-                style: SegmentedButton.styleFrom(
-                  minimumSize: const Size(155, 38),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Expanded(child: shortcutsTab ? _keys() : _sessions()),
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 9, 18, 11),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Cancel'),
+      body: SafeArea(
+        top: false,
+        child: Focus(
+          autofocus: true,
+          focusNode: capture,
+          onKeyEvent: _key,
+          child: IgnorePointer(
+            ignoring: busy,
+            child: Column(
+              children: [
+                if (widget.showShortcuts)
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Sessions')),
+                      ButtonSegment(value: true, label: Text('Shortcuts')),
+                    ],
+                    showSelectedIcon: false,
+                    selected: {shortcutsTab},
+                    onSelectionChanged:
+                        (s) => setState(() {
+                          shortcutsTab = s.first;
+                          recording = null;
+                        }),
+                    style: SegmentedButton.styleFrom(
+                      minimumSize: const Size(155, 38),
                     ),
-                    const SizedBox(width: 10),
-                    FilledButton(
-                      onPressed: () => _perform(_save),
-                      child: const Text('Save'),
-                    ),
-                  ],
+                  ),
+                const SizedBox(height: 4),
+                Expanded(child: shortcutsTab ? _keys() : _sessions()),
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 9, 18, 11),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Cancel'),
+                      ),
+                      const SizedBox(width: 10),
+                      FilledButton(
+                        onPressed: () => _perform(_save),
+                        child: const Text('Save'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
