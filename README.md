@@ -14,8 +14,9 @@ Flutter’s Android embedding and calls Rust through JNI.
 Each push to `main` starts [Release builds](https://github.com/12ff54e/pomodoro-nsh/actions/workflows/release.yml).
 Open the run and download either file from **Artifacts**.
 
-- `Pomodoro-android.apk` is a universal release APK signed with the runner’s
-  debug key. A different signing key on the next run can prevent an in-place update.
+- `Pomodoro-android-arm64.apk` runs on ARM64 devices (`arm64-v8a`) only. The
+  runner signs the release APK with its debug key. A different signing key
+  on the next run can prevent an in-place update.
 - `Pomodoro-windows-x64.zip` contains the release executable, Flutter runtime,
   assets and license. Extract the entire archive before starting the app.
 
@@ -25,7 +26,7 @@ Open the run and download either file from **Artifacts**.
 `flutter_windows.dll` and `data` beside the executable. The package includes
 the Flutter engine. Users don't need the development tools.
 
-**Android** — Install the APK on Android 6.0 or newer and open Pomodoro.
+**Android** — Install the APK on an ARM64 device with Android 6.0 or newer.
 If you switch apps or lock the screen, the timer catches up when you return.
 It plays tones only while the app is active. If Android ends the process,
 the current session ends too. Saved settings and daily totals persist.
@@ -96,15 +97,15 @@ Run these commands from the repository root.
 
 ```sh
 sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
-rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+rustup target add aarch64-linux-android
 flutter pub get --enforce-lockfile
-flutter build apk --release --no-pub
+flutter build apk --release --no-pub --target-platform android-arm64
 ```
 
-Gradle builds the Rust library for each selected architecture. The default
-APK at `build/app/outputs/flutter-apk/app-release.apk` supports ARMv7,
-ARM64 and x86-64. To build for one architecture, add a flag such as
-`--target-platform android-arm64`. Use `flutter run` for development.
+This builds the same ARM64-only APK as CI at
+`build/app/outputs/flutter-apk/app-release.apk`. Gradle compiles the Rust
+timer for the selected architecture. For development on an x86-64 emulator,
+run `rustup target add x86_64-linux-android` before `flutter run`.
 
 The application ID is `com.pomodoro.nsh`. Local and CI builds use the
 Android debug key so you can install them for testing. Configure your

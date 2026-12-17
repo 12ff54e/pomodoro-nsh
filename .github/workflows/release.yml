@@ -14,7 +14,7 @@ env:
 
 jobs:
   android:
-    name: Android APK
+    name: Android ARM64 APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -31,24 +31,27 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
           rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy
           rustup override set "$RUST_VERSION"
-          rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+          rustup target add aarch64-linux-android
       - run: cargo test --locked --no-default-features
       - run: cargo clippy --locked --no-default-features --lib --target aarch64-linux-android -- -D warnings
       - run: flutter pub get --enforce-lockfile
       - run: flutter test --no-pub
-      - name: Build universal release APK
-        run: flutter build apk --release --no-pub
-      - name: Verify APK signature and native libraries
+      - name: Build ARM64 release APK
+        run: flutter build apk --release --no-pub --target-platform android-arm64
+      - name: Verify APK signature and ARM64-only native libraries
         run: |
           apk=build/app/outputs/flutter-apk/app-release.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
-          for abi in armeabi-v7a arm64-v8a x86_64; do
-            unzip -tq "$apk" "lib/$abi/libpomodoro.so" "lib/$abi/libflutter.so" "lib/$abi/libapp.so"
-          done
-          mv "$apk" Pomodoro-android.apk
+          abis=$(unzip -Z1 "$apk" | awk -F/ '$1 == "lib" {print $2}' | sort -u)
+          if [[ "$abis" != "arm64-v8a" ]]; then
+            echo "Expected only arm64-v8a in APK, found: $abis" >&2
+            exit 1
+          fi
+          unzip -tq "$apk" lib/arm64-v8a/{libpomodoro,libflutter,libapp}.so
+          mv "$apk" Pomodoro-android-arm64.apk
       - uses: actions/upload-artifact@v7
         with:
-          path: Pomodoro-android.apk
+          path: Pomodoro-android-arm64.apk
           archive: false
           if-no-files-found: error
 
