@@ -1,8 +1,12 @@
-name: Release builds
+name: Release
 
 on:
   push:
     branches: [main]
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -13,7 +17,27 @@ env:
   RUST_VERSION: '1.96.1'
 
 jobs:
+  version:
+    name: Select release version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.semver.outputs.version }}
+      code: ${{ steps.semver.outputs.code }}
+      tagged: ${{ steps.semver.outputs.tagged }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: semver
+        shell: pwsh
+        run: |
+          $release = & ./scripts/version.ps1
+          "version=$($release.Version)" >> $env:GITHUB_OUTPUT
+          "code=$($release.Code)" >> $env:GITHUB_OUTPUT
+          "tagged=$($release.Tagged)" >> $env:GITHUB_OUTPUT
+
   android:
+    needs: version
     name: Android ARM64 APK
     runs-on: ubuntu-latest
     steps:
@@ -37,11 +61,16 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: flutter test --no-pub
       - name: Build ARM64 release APK
-        run: flutter build apk --release --no-pub --target-platform android-arm64
+        run: >-
+          flutter build apk --release --no-pub --target-platform android-arm64
+          --build-name ${{ needs.version.outputs.version }}
+          --build-number ${{ needs.version.outputs.code }}
       - name: Verify APK signature and ARM64-only native libraries
         run: |
           apk=build/app/outputs/flutter-apk/app-release.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > badging.txt
+          grep -F "versionCode='${{ needs.version.outputs.code }}' versionName='${{ needs.version.outputs.version }}'" badging.txt
           abis=$(unzip -Z1 "$apk" | awk -F/ '$1 == "lib" {print $2}' | sort -u)
           if [[ "$abis" != "arm64-v8a" ]]; then
             echo "Expected only arm64-v8a in APK, found: $abis" >&2
@@ -56,6 +85,7 @@ jobs:
           if-no-files-found: error
 
   windows:
+    needs: version
     name: Windows x64
     runs-on: windows-latest
     steps:
@@ -82,20 +112,59 @@ jobs:
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
       - run: cargo clippy --release --locked --all-targets -- -D warnings
-      - name: Build Windows release bundle
-        run: .\build.ps1
-      - name: Verify executable and runtime files
+      - name: Build and verify Windows EXE and portable ZIP
+        run: .\build.ps1 -Version '${{ needs.version.outputs.version }}'
+      - name: Check portable launcher
         run: |
-          $zip = [IO.Compression.ZipFile]::OpenRead("$PWD\dist\Pomodoro-windows-x64.zip")
-          try {
-            foreach ($file in 'pomodoro.exe', 'flutter_windows.dll', 'data/app.so', 'data/icudtl.dat', 'data/flutter_assets/AssetManifest.bin') {
-              if ($zip.GetEntry($file).Length -le 0) { throw "Missing or empty $file" }
-            }
-          } finally {
-            $zip.Dispose()
-          }
+          $env:POMODORO_BUNDLE = "$PWD\target\release\pomodoro-runtime.zip"
+          cargo clippy --release --locked --no-default-features --features portable --bin pomodoro-portable -- -D warnings
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/Pomodoro-windows-x64.exe
+          archive: false
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           path: dist/Pomodoro-windows-x64.zip
           archive: false
           if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: [version, android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Publish all three downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.version.outputs.version }}
+          TAGGED: ${{ needs.version.outputs.tagged }}
+        run: |
+          if [[ "$TAGGED" == "True" ]] && gh release view "$TAG" > /dev/null; then
+            echo "$TAG already published for this commit."
+            exit 0
+          fi
+          if [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "A newer push to main superseded this build."
+            exit 0
+          fi
+          cd dist
+          test -s Pomodoro-windows-x64.exe
+          unzip -tq Pomodoro-windows-x64.zip
+          unzip -tq Pomodoro-android-arm64.apk
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Pomodoro $TAG" \
+            --generate-notes --notes-file - \
+            Pomodoro-windows-x64.exe Pomodoro-windows-x64.zip Pomodoro-android-arm64.apk <<'NOTES'
+          **Windows x64** — Choose one download. The EXE unpacks its runtime into a temporary folder at launch. For the portable ZIP, extract all files and run `pomodoro.exe`. Both save settings and history beside the executable. The binaries are unsigned.
+
+          **Android ARM64** — Install the APK on an arm64-v8a device. The build uses the runner's debug key, which can change between releases and prevent in-place updates.
+          NOTES

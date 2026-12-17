@@ -19,11 +19,17 @@ fn main() {
         ..Default::default()
     })
     .expect("NativeShell startup");
-    let folder = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_owned();
+    // The portable launcher runs the engine in a temporary directory. User
+    // files belong beside the downloaded EXE and survive runtime cleanup.
+    let folder = std::env::var_os("POMODORO_DATA_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::current_exe()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .to_owned()
+        });
     let test_mode = std::env::var("POMODORO_TEST_MODE").as_deref() == Ok("1");
     let bridge = Bridge {
         context: context.weak(),
